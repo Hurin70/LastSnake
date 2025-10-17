@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Snake Game - Nokia Style</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background-color: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: Arial, sans-serif;
+            color: white;
+        }
+
+        .game-container {
+            text-align: center;
+        }
+
+        .game-board {
+            position: relative;
+            border: 2px solid #2c5aa0;
+            background-color: #000;
+            margin: 20px auto;
+        }
+
+        .grid-cell {
+            position: absolute;
+            border: 1px solid rgba(44, 90, 160, 0.15);
+            box-sizing: border-box;
+        }
+
+        .snake-segment {
+            position: absolute;
+            border-radius: 2px;
+            z-index: 2;
+        }
+
+        .food {
+            position: absolute;
+            background-color: #00ff00;
+            border-radius: 3px;
+            z-index: 1;
+            animation: pulse 1s infinite ease-in-out;
+        }
+
+        @keyframes pulse {
+            0%, 100% {
+                opacity: 0.7;
+                transform: scale(0.9);
+            }
+            50% {
+                opacity: 1;
+                transform: scale(1.1);
+            }
+        }
+
+        .score {
+            font-size: 24px;
+            margin-bottom: 10px;
+            color: #2c5aa0;
+        }
+
+        .controls {
+            margin-top: 20px;
+            font-size: 14px;
+            color: #aaa;
+        }
+
+        .start-screen {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(0, 0, 0, 0.9);
+            padding: 30px;
+            border-radius: 10px;
+            border: 2px solid #2c5aa0;
+            text-align: center;
+            z-index: 10;
+        }
+
+        .pause-screen {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(0, 0, 0, 0.8);
+            padding: 20px;
+            border-radius: 10px;
+            border: 2px solid #2c5aa0;
+            text-align: center;
+            z-index: 10;
+            font-size: 24px;
+            color: #2c5aa0;
+        }
+
+        .game-over {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(0, 0, 0, 0.9);
+            padding: 20px;
+            border-radius: 10px;
+            border: 2px solid #2c5aa0;
+            text-align: center;
+            z-index: 10;
+        }
+
+        .restart-btn {
+            background-color: #2c5aa0;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 10px;
+            font-size: 16px;
+        }
+
+        .restart-btn:hover {
+            background-color: #3a6bb5;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <div class="score">Puntuación: <span id="score">0</span></div>
+        <div id="gameBoard" class="game-board"></div>
+        <div class="controls">
+            <p>Usa las flechas del teclado para mover la serpiente</p>
+            <p>WASD también funcionan</p>
+            <p><strong>INTRO:</strong> Iniciar/Reiniciar juego | <strong>P:</strong> Pausar/Reanudar</p>
+        </div>
+    </div>
+
+    <script>
+        class SnakeGame {
+            constructor() {
+                this.gridSize = 20;
+                this.boardWidth = 600;
+                this.boardHeight = 400;
+                this.cellSize = this.boardWidth / (this.boardWidth / this.gridSize);
+                this.cols = Math.floor(this.boardWidth / this.cellSize);
+                this.rows = Math.floor(this.boardHeight / this.cellSize);
+                
+                this.gameBoard = document.getElementById('gameBoard');
+                this.scoreElement = document.getElementById('score');
+                
+                this.snake = [{x: Math.floor(this.cols/2), y: Math.floor(this.rows/2)}];
+                this.direction = {x: 1, y: 0};
+                this.nextDirection = {x: 1, y: 0};
+                this.food = this.generateFood();
+                this.score = 0;
+                this.gameRunning = false;
+                this.gameStarted = false;
+                this.gamePaused = false;
+                this.isGameOver = false;
+                
+                this.setupBoard();
+                this.setupEventListeners();
+                this.showStartScreen();
+            }
+
+            setupBoard() {
+                this.gameBoard.style.width = this.boardWidth + 'px';
+                this.gameBoard.style.height = this.boardHeight + 'px';
+                
+                // Crear la grilla de fondo
+                for (let row = 0; row < this.rows; row++) {
+                    for (let col = 0; col < this.cols; col++) {
+                        const cell = document.createElement('div');
+                        cell.className = 'grid-cell';
+                        cell.style.left = (col * this.cellSize) + 'px';
+                        cell.style.top = (row * this.cellSize) + 'px';
+                        cell.style.width = this.cellSize + 'px';
+                        cell.style.height = this.cellSize + 'px';
+                        this.gameBoard.appendChild(cell);
+                    }
+                }
+            }
+
+            generateFood() {
+                let newFood;
+                do {
+                    newFood = {
+                        x: Math.floor(Math.random() * this.cols),
+                        y: Math.floor(Math.random() * this.rows)
+                    };
+                } while (this.snake.some(segment => segment.x === newFood.x && segment.y === newFood.y));
+                
+                return newFood;
+            }
+
+            setupEventListeners() {
+                document.addEventListener('keydown', (e) => {
+                    // Control de inicio del juego
+                    if (e.key === 'Enter') {
+                        if (!this.gameStarted) {
+                            this.startGame();
+                        } else if (this.isGameOver) {
+                            this.restartGame();
+                        }
+                        return;
+                    }
+
+                    // Control de pausa
+                    if (e.key === 'p' || e.key === 'P') {
+                        if (this.gameStarted && this.gameRunning && !this.isGameOver) {
+                            this.togglePause();
+                        }
+                        return;
+                    }
+
+                    // Controles de movimiento solo si el juego está corriendo
+                    if (!this.gameRunning || this.gamePaused) return;
+                    
+                    switch(e.key) {
+                        case 'ArrowUp':
+                        case 'w':
+                        case 'W':
+                            if (this.direction.y !== 1) {
+                                this.nextDirection = {x: 0, y: -1};
+                            }
+                            break;
+                        case 'ArrowDown':
+                        case 's':
+                        case 'S':
+                            if (this.direction.y !== -1) {
+                                this.nextDirection = {x: 0, y: 1};
+                            }
+                            break;
+                        case 'ArrowLeft':
+                        case 'a':
+                        case 'A':
+                            if (this.direction.x !== 1) {
+                                this.nextDirection = {x: -1, y: 0};
+                            }
+                            break;
+                        case 'ArrowRight':
+                        case 'd':
+                        case 'D':
+                            if (this.direction.x !== -1) {
+                                this.nextDirection = {x: 1, y: 0};
+                            }
+                            break;
+                    }
+                });
+            }
+
+            getSnakeColor(index, length) {
+                // Degradado de blanco a gris
+                const ratio = index / Math.max(length - 1, 1);
+                const grayValue = Math.floor(255 - (ratio * 155)); // De 255 (blanco) a 100 (gris oscuro)
+                return `rgb(${grayValue}, ${grayValue}, ${grayValue})`;
+            }
+
+            showStartScreen() {
+                const startScreen = document.createElement('div');
+                startScreen.className = 'start-screen';
+                startScreen.id = 'startScreen';
+                startScreen.innerHTML = `
+                    <h2>🐍 SNAKE GAME</h2>
+                    <p>Estilo Nokia Classic</p>
+                    <br>
+                    <p><strong>Presiona INTRO para comenzar</strong></p>
+                    <br>
+                    <p>Controles:</p>
+                    <p>↑↓←→ o WASD para mover</p>
+                    <p>P para pausar</p>
+                `;
+                this.gameBoard.appendChild(startScreen);
+            }
+
+            startGame() {
+                const startScreen = document.getElementById('startScreen');
+                if (startScreen) {
+                    startScreen.remove();
+                }
+                
+                this.gameStarted = true;
+                this.gameRunning = true;
+                this.gamePaused = false;
+                this.isGameOver = false;
+                this.gameLoop();
+            }
+
+            restartGame() {
+                // Limpiar pantalla de game over
+                const gameOverScreen = document.getElementById('gameOverScreen');
+                if (gameOverScreen) {
+                    gameOverScreen.remove();
+                }
+
+                // Reiniciar todas las variables del juego
+                this.snake = [{x: Math.floor(this.cols/2), y: Math.floor(this.rows/2)}];
+                this.direction = {x: 1, y: 0};
+                this.nextDirection = {x: 1, y: 0};
+                this.food = this.generateFood();
+                this.score = 0;
+                this.scoreElement.textContent = this.score;
+                this.gameStarted = true;
+                this.gameRunning = true;
+                this.gamePaused = false;
+                this.isGameOver = false;
+
+                // Limpiar el tablero y reiniciar el loop
+                this.render();
+                this.gameLoop();
+            }
+
+            togglePause() {
+                this.gamePaused = !this.gamePaused;
+                
+                if (this.gamePaused) {
+                    this.showPauseScreen();
+                } else {
+                    this.hidePauseScreen();
+                    this.gameLoop();
+                }
+            }
+
+            showPauseScreen() {
+                const pauseScreen = document.createElement('div');
+                pauseScreen.className = 'pause-screen';
+                pauseScreen.id = 'pauseScreen';
+                pauseScreen.innerHTML = `
+                    <h3>⏸️ JUEGO PAUSADO</h3>
+                    <p>Presiona P para continuar</p>
+                `;
+                this.gameBoard.appendChild(pauseScreen);
+            }
+
+            hidePauseScreen() {
+                const pauseScreen = document.getElementById('pauseScreen');
+                if (pauseScreen) {
+                    pauseScreen.remove();
+                }
+            }
+
+            update() {
+                if (!this.gameRunning || this.gamePaused) return;
+
+                // Actualizar dirección solo al comienzo del frame
+                this.direction = this.nextDirection;
+
+                let head = {
+                    x: this.snake[0].x + this.direction.x,
+                    y: this.snake[0].y + this.direction.y
+                };
+
+                // Atravesar paredes como en el Snake original de Nokia
+                if (head.x < 0) {
+                    head.x = this.cols - 1;
+                } else if (head.x >= this.cols) {
+                    head.x = 0;
+                }
+
+                if (head.y < 0) {
+                    head.y = this.rows - 1;
+                } else if (head.y >= this.rows) {
+                    head.y = 0;
+                }
+
+                // Verificar si comió la comida primero
+                const ateFood = (head.x === this.food.x && head.y === this.food.y);
+
+                // Crear una copia de la serpiente para verificar colisiones
+                let snakeToCheck = [...this.snake];
+                if (!ateFood) {
+                    // Si no comió comida, la cola se moverá, así que no la incluimos en la verificación
+                    snakeToCheck.pop();
+                }
+
+                // Verificar colisiones con el cuerpo (solo si la serpiente tiene más de 1 segmento)
+                if (this.snake.length > 1 && snakeToCheck.some(segment => segment.x === head.x && segment.y === head.y)) {
+                    this.gameOver();
+                    return;
+                }
+
+                this.snake.unshift(head);
+
+                // Procesar la comida
+                if (ateFood) {
+                    this.score += 10;
+                    this.scoreElement.textContent = this.score;
+                    this.food = this.generateFood();
+                } else {
+                    this.snake.pop();
+                }
+            }
+
+            render() {
+                // Limpiar serpiente anterior
+                const oldSnakeSegments = this.gameBoard.querySelectorAll('.snake-segment');
+                oldSnakeSegments.forEach(segment => segment.remove());
+
+                // Limpiar comida anterior
+                const oldFood = this.gameBoard.querySelectorAll('.food');
+                oldFood.forEach(food => food.remove());
+
+                // Renderizar serpiente
+                this.snake.forEach((segment, index) => {
+                    const segmentElement = document.createElement('div');
+                    segmentElement.className = 'snake-segment';
+                    segmentElement.style.left = (segment.x * this.cellSize + 1) + 'px';
+                    segmentElement.style.top = (segment.y * this.cellSize + 1) + 'px';
+                    segmentElement.style.width = (this.cellSize - 2) + 'px';
+                    segmentElement.style.height = (this.cellSize - 2) + 'px';
+                    segmentElement.style.backgroundColor = this.getSnakeColor(index, this.snake.length);
+                    this.gameBoard.appendChild(segmentElement);
+                });
+
+                // Renderizar comida
+                const foodElement = document.createElement('div');
+                foodElement.className = 'food';
+                foodElement.style.left = (this.food.x * this.cellSize + 2) + 'px';
+                foodElement.style.top = (this.food.y * this.cellSize + 2) + 'px';
+                foodElement.style.width = (this.cellSize - 4) + 'px';
+                foodElement.style.height = (this.cellSize - 4) + 'px';
+                this.gameBoard.appendChild(foodElement);
+            }
+
+            gameOver() {
+                this.gameRunning = false;
+                this.isGameOver = true;
+                this.gamePaused = false;
+                
+                // Ocultar pantalla de pausa si está visible
+                this.hidePauseScreen();
+                
+                const gameOverDiv = document.createElement('div');
+                gameOverDiv.className = 'game-over';
+                gameOverDiv.id = 'gameOverScreen';
+                gameOverDiv.innerHTML = `
+                    <h2>¡Juego Terminado!</h2>
+                    <p>Puntuación Final: ${this.score}</p>
+                    <br>
+                    <p><strong>Presiona INTRO para jugar de nuevo</strong></p>
+                    <button class="restart-btn" onclick="game.restartGame()">Reiniciar</button>
+                `;
+                this.gameBoard.appendChild(gameOverDiv);
+            }
+
+            gameLoop() {
+                this.update();
+                this.render();
+                
+                if (this.gameRunning && !this.gamePaused) {
+                    setTimeout(() => this.gameLoop(), 150);
+                }
+            }
+        }
+
+        // Iniciar el juego cuando se carga la página
+        let game;
+        window.addEventListener('load', () => {
+            game = new SnakeGame();
+        });
+    </script>
+</body>
+</html>
